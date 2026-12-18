@@ -4,6 +4,7 @@ const main = $('#content'),
   modal = $('#modal'),
   input = $('#query');
 const paths = {
+  download: 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
   play: 'M6 3.8a1 1 0 0 1 1.5-.86l13.1 8.2a1 1 0 0 1 0 1.72l-13.1 8.2A1 1 0 0 1 6 20.2Z',
   info: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v5m0-9v.3',
   plus: 'M5 12h14m-7-7v14',
@@ -209,11 +210,13 @@ function card(t, mode = '') {
       ]
         .filter(Boolean)
         .join(' ')
-    : [t.year, label(t)].filter(Boolean).join('  •  ');
+    : mode === 'available'
+      ? downloadFor(t).quality + '  •  ' + downloadFor(t).size
+      : [t.year, label(t)].filter(Boolean).join('  •  ');
   return `<article data-id="${t.id}" class="${mode}">
     <button class="card" data-action="${watching ? 'play' : 'details'}">
       <span class="poster"><span aria-hidden="true">${esc(t.name)}</span>${art(t, watching)}
-      <span class="play">${icon('play')}</span>${watching && pct ? `<span class="track"><span style="width:${pct}%"></span></span>` : ''}</span>
+      <span class="play">${icon(mode === 'available' ? 'download' : 'play')}</span>${watching && pct ? `<span class="track"><span style="width:${pct}%"></span></span>` : ''}</span>
       <strong>${esc(t.name)}</strong><small>${esc(sub)}</small>
     </button>${watching ? button('forget', 'Remove from history', 'close', 'round forget') : saveBtn(t)}
   </article>`;
@@ -388,6 +391,17 @@ function render(reset = true) {
   if (term) return search(term, v);
   if (['movies', 'tv', 'trending'].includes(route))
     return browse(v, route, genres.includes(filter) ? filter : '');
+  if (route === 'downloads') {
+    page(
+      'Free Downloads',
+      '<p class="download-intro">Choose a film to watch or save a free WebM copy. File sizes and credits are listed with each title.</p>',
+    );
+    $('.grid').innerHTML = cards(
+      picks.filter((t) => downloadFor(t)),
+      'available',
+    );
+    return;
+  }
   if (route === 'list' || route === 'history') {
     const list = route === 'list';
     page(list ? 'My List' : 'Continue Watching');
@@ -421,7 +435,67 @@ function help() {
   openModal(`<div class="details"><h2 id="modal-title">Playback help</h2>
     <h3>Quality and subtitles</h3><p>Open the settings or CC control inside Vidy. Choose the highest available resolution and a subtitle language. Some streams have no quality or subtitle options.</p>
     <h3>Continue watching</h3><p>Progress and My List stay in this browser. Use the season and episode menus to switch episodes. If autoplay is blocked, press play inside the video.</p>
-    <h3>Availability</h3><p>Titles come from Cinemeta and a curated collection. Vidy supplies playback. A listing doesn’t guarantee a working stream. The site asks before loading Vidy because the player rejects pop-up blocking. If you continue, Vidy may show ads or open other pages. Close the player to end that session.</p></div>`);
+    <h3>Availability</h3><p>Titles come from Cinemeta and a curated collection. Vidy supplies playback. A listing doesn’t guarantee a working stream. Vidy may show ads or open other pages. If a stream stalls, use Retry playback.</p><h3>Free downloads</h3><p>Find films with downloadable video files under Downloads. Vidy streams have no direct download option.</p></div>`);
+}
+function fileOptions(t, s = 1, e = 1) {
+  const file = downloadFor(t, s, e);
+  if (!file) return '';
+  return `<div class="file-options" data-id="${t.id}" data-season="${s}" data-episode="${e}">
+    <div><a class="download" href="${esc(file.url)}" target="_blank" rel="noopener noreferrer" download="${esc(t.name)}.webm">${icon('download')}Free download</a>
+    <span>WebM · ${esc(file.quality)} · ${esc(file.size)}</span></div>
+    <small class="save-status" role="status">If the video opens in a tab, use Save Video As or the player’s download menu.</small>
+    <small>${esc(file.credit)} · <a href="${esc(file.page)}" target="_blank" rel="noopener noreferrer">Source</a> · <a href="https://creativecommons.org/licenses/by/${file.license}/" target="_blank" rel="noopener noreferrer">CC BY ${file.license}</a></small>
+  </div>`;
+}
+// Stream directly to disk where supported. Keep large files out of JS memory.
+async function saveVideo(link, t) {
+  const box = link.closest('.file-options'),
+    status = box.querySelector('.save-status');
+  const file = downloadFor(t, +box.dataset.season, +box.dataset.episode);
+  if (!file || box.dataset.busy) return;
+  box.dataset.busy = 'true';
+  try {
+    const handle = await window.showSaveFilePicker({
+      suggestedName: link.download,
+      types: [
+        { description: 'WebM video', accept: { 'video/webm': ['.webm'] } },
+      ],
+    });
+    status.textContent = 'Downloading… Keep this tab open.';
+    const res = await fetch(file.url, { credentials: 'omit' });
+    if (
+      !res.ok ||
+      !res.body ||
+      !res.headers.get('content-type')?.startsWith('video/')
+    )
+      throw Error('File unavailable');
+    const total = Number(res.headers.get('content-length'));
+    let bytes = 0,
+      last = -1;
+    const progress = new TransformStream({
+      transform(chunk, controller) {
+        bytes += chunk.byteLength;
+        const mb = Math.floor(bytes / 1048576);
+        if (mb !== last)
+          status.textContent = total
+            ? 'Downloading… ' + Math.floor((100 * bytes) / total) + '%'
+            : 'Downloading… ' + mb + ' MB';
+        last = mb;
+        controller.enqueue(chunk);
+      },
+    });
+    await res.body.pipeThrough(progress).pipeTo(await handle.createWritable());
+    status.textContent = 'Saved to your device.';
+  } catch (err) {
+    if (err.name === 'AbortError') status.textContent = 'Download cancelled.';
+    else {
+      link.dataset.direct = 'true';
+      status.textContent =
+        'Couldn’t save automatically. Click Free download again, then choose Save Video As.';
+    }
+  } finally {
+    delete box.dataset.busy;
+  }
 }
 function details(t, loading = false, failed = false) {
   const entry = record(t.id);
@@ -433,7 +507,7 @@ function details(t, loading = false, failed = false) {
     <p>${esc(t.description || (loading ? 'Looking up details…' : ''))}</p>
     ${failed && !t.tmdb ? '<p>No matching TMDB ID was found. This title can’t play right now.</p>' : ''}
     <div class="actions"><button class="primary" data-action="${failed && !t.tmdb ? 'retry' : 'play'}">${icon('play')}${failed && !t.tmdb ? 'Retry' : entry ? 'Resume ' + (entry.type === 'series' ? 'S' + entry.season + ' E' + entry.episode + ' · ' : '') + stamp(entry.time) : 'Watch Now'}</button>
-    ${entry ? '<button class="secondary" data-action="restart">Restart</button>' : ''}${saveBtn(t)}</div></div>`);
+    ${entry ? '<button class="secondary" data-action="restart">Restart</button>' : ''}${saveBtn(t)}</div>${fileOptions(t, entry?.season, entry?.episode)}</div>`);
 }
 const detailsCache = new Map();
 async function hydrate(t) {
@@ -451,17 +525,6 @@ async function hydrate(t) {
   detailsCache.set(t.id, episodes);
   return episodes;
 }
-// Do not contact Vidy until the viewer explicitly agrees for this viewing session.
-let pendingPlay;
-function askToPlay(t, restart) {
-  detailToken++;
-  pendingPlay = { t, restart };
-  openModal(`<div class="banner">${art(t, true)}</div>
-    <div class="details"><h2 id="modal-title">Play ${esc(t.name)}?</h2>
-    <p>Vidy won’t run with this site’s pop-up protection. Loading the player may allow ads, pop-ups or redirects. Your browser’s own settings still apply.</p>
-    <p>This choice lasts until you close the player.</p>
-    <div class="actions"><button class="primary" data-action="accept">${icon('play')}Load Vidy</button><button class="secondary" data-action="close">Cancel</button></div></div>`);
-}
 async function show(t, play = false, restart = false) {
   const token = ++detailToken;
   const entry = record(t.id);
@@ -469,6 +532,11 @@ async function show(t, play = false, restart = false) {
     e = entry?.episode || 1;
   const start = () =>
     startPlayer(titles.get(t.id), s, e, restart ? 0 : entry?.time || 0);
+  if (downloadFor(t, s, e) && t.type === 'movie') {
+    if (play) start();
+    else details(t);
+    return;
+  }
   if (play && t.tmdb) start();
   else if (play)
     openModal(
@@ -486,12 +554,13 @@ async function show(t, play = false, restart = false) {
   } else details(fresh, false, !fresh.tmdb);
 }
 function startPlayer(t, s, e, seconds = 0) {
-  const url = playerURL(t, s, e, seconds);
+  const file = downloadFor(t, s, e);
+  const url = file ? file.url : playerURL(t, s, e, seconds);
   openModal(
     `<div class="player-heading" data-id="${t.id}"><button data-action="return" aria-label="Back to details">${icon('back')}</button><h2 id="modal-title">${esc(t.name)}</h2></div>
-    <iframe src="${esc(url)}" title="Play ${esc(t.name)}" allowfullscreen allow="encrypted-media; autoplay *; fullscreen *" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    ${file ? `<video controls autoplay playsinline src="${esc(url)}#t=${seconds}" aria-label="${esc(t.name)}"></video>` : `<iframe src="${esc(url)}" title="Play ${esc(t.name)}" allowfullscreen allow="encrypted-media; autoplay *; fullscreen *" referrerpolicy="strict-origin-when-cross-origin"></iframe>`}
     <div class="tools"><div id="episodes"></div>
-    <details><summary>Quality &amp; subtitles</summary><p>Choose HD or the highest available quality from the player settings. Use CC or Subtitles to select a language. Options vary by stream.</p></details>
+    ${file ? fileOptions(t, s, e) : `<details><summary>Quality &amp; subtitles</summary><p>Choose HD or the highest available quality from the player settings. Use CC or Subtitles to select a language. Options vary by stream.</p></details>`}
     <button data-action="reload">Retry playback</button></div>`,
     true,
   );
@@ -500,8 +569,27 @@ function startPlayer(t, s, e, seconds = 0) {
     s,
     e,
     seconds,
-    source: modal.querySelector('iframe').contentWindow,
+    source: modal.querySelector('iframe')?.contentWindow,
   };
+  const video = modal.querySelector('video');
+  if (video) {
+    const session = active;
+    const report = () => {
+      if (active === session && modal.open)
+        saveProgress({
+          time: video.currentTime,
+          duration: Number.isFinite(video.duration) ? video.duration : 0,
+          ended: video.ended,
+        });
+    };
+    video.addEventListener('timeupdate', report);
+    video.addEventListener('ended', report);
+    video.addEventListener('error', () => {
+      if (active === session)
+        modal.querySelector('.save-status').textContent =
+          'This browser could not play WebM. Try downloading the file.';
+    });
+  }
   if (t.type === 'series') episodeControls();
 }
 function episodeControls() {
@@ -551,7 +639,9 @@ function episodeControls() {
 window.addEventListener('message', (event) => {
   if (!active || !modal.open) return;
   const update = readProgress(event, active.source);
-  if (!update) return;
+  if (update) saveProgress(update);
+});
+function saveProgress(update) {
   const { t, s, e } = active;
   const time = Math.floor(update.time);
   if (active.finished || (!update.ended && (!time || time === active.last)))
@@ -583,10 +673,9 @@ window.addEventListener('message', (event) => {
   }
   historyList = historyList.slice(0, 60);
   store('history', historyList);
-});
+}
 modal.addEventListener('close', () => {
   detailToken++;
-  pendingPlay = null;
   active = null;
   modal.replaceChildren();
   render(false);
@@ -604,6 +693,18 @@ modal.addEventListener('click', (event) => {
   }
 });
 document.addEventListener('click', (event) => {
+  const link = event.target.closest('a.download');
+  if (
+    link &&
+    window.showSaveFilePicker &&
+    !link.dataset.direct &&
+    !event.metaKey &&
+    !event.ctrlKey
+  ) {
+    event.preventDefault();
+    saveVideo(link, titles.get(link.closest('[data-id]').dataset.id));
+    return;
+  }
   const el = event.target.closest('[data-action]');
   if (!el) return;
   const action = el.dataset.action;
@@ -617,13 +718,8 @@ document.addEventListener('click', (event) => {
   }
   if (action === 'reload')
     startPlayer(active.t, active.s, active.e, active.seconds);
-  if (['play', 'restart'].includes(action)) askToPlay(t, action === 'restart');
-  if (action === 'retry') show(t);
-  if (action === 'accept' && pendingPlay) {
-    const { t: title, restart } = pendingPlay;
-    pendingPlay = null;
-    show(title, true, restart);
-  }
+  if (['play', 'restart'].includes(action)) show(t, true, action === 'restart');
+  if (action === 'retry') show(t, true);
   if (action === 'save') {
     const remove = isSaved(id);
     saved = remove ? saved.filter((item) => item.id !== id) : [t, ...saved];

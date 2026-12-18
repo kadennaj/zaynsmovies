@@ -1,11 +1,18 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { picks, ranked, playerURL, readProgress } = require('./catalog.js');
+const {
+  picks,
+  ranked,
+  playerURL,
+  readProgress,
+  downloadFor,
+} = require('./catalog.js');
 
 test('catalogue IDs are unique and well formed', () => {
   assert.equal(new Set(picks.map((t) => t.id)).size, picks.length);
   for (const t of picks) {
     assert.match(t.id, /^tt\d{7,}$/);
+    if (downloadFor(t)) continue;
     assert.match(playerURL(t), /^https:\/\/vidy\.st\/(movie|tv)\/\d+/);
   }
 });
@@ -78,5 +85,31 @@ test('progress accepts only the active frame and Vidy origins', () => {
       source,
     ).ended,
     true,
+  );
+});
+
+test('downloads use specific listed video files and never fall back to an unrelated movie or episode', () => {
+  const films = picks.filter((t) => downloadFor(t));
+  assert.equal(films.length, 4);
+  assert.equal(downloadFor(picks[0]), undefined);
+  for (const t of films) {
+    const file = downloadFor(t);
+    assert.equal(new URL(file.url).origin, 'https://upload.wikimedia.org');
+    assert.ok(file.url.endsWith('.webm'));
+    assert.ok(file.page.endsWith(file.url.split('/').pop()));
+    assert.ok(file.credit && file.license && file.size && file.quality);
+    assert.equal(downloadFor({ ...t, type: 'series' }, 1, 1), undefined);
+  }
+});
+test('Vidy autoplay is enabled and the site no longer prompts twice', () => {
+  const app = require('node:fs').readFileSync(__dirname + '/app.js', 'utf8');
+  assert.equal(
+    new URL(playerURL(picks[0])).searchParams.get('autoplay'),
+    'true',
+  );
+  assert.match(app, /allow="encrypted-media; autoplay \*; fullscreen \*"/);
+  assert.doesNotMatch(
+    app,
+    /askToPlay|pendingPlay|Load Vidy|<iframe[^>]*sandbox/,
   );
 });

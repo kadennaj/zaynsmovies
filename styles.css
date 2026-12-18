@@ -723,7 +723,8 @@ dialog::backdrop {
   text-overflow: ellipsis;
   font-size: 20px;
 }
-iframe {
+iframe,
+video {
   display: block;
   border: none;
   width: 100%;
@@ -1076,5 +1077,78 @@ iframe {
 @media (max-width: 680px) {
   .artwork img[src*='yimg.com'] {
     object-position: 14% center;
+  }
+}
+
+.download-intro {
+  margin: 0 0 28px;
+}
+.file-options {
+  padding-top: 18px;
+  border-top: 1px solid #ffffff18;
+  margin-top: 22px;
+}
+.file-options > div,
+.download {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.file-options span {
+  font-size: 14px;
+  color: #d6d4df;
+}
+.file-options a {
+  color: var(--accent);
+}
+.file-options a:hover {
+  text-decoration: underline;
+}
+.file-options small {
+  margin-top: 8px;
+  font-size: 13px;
+}
+.file-options .download {
+  font-weight: 600;
+  gap: 8px;
+}
+.file-options[data-busy] .download {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.tools .file-options {
+  padding: 0;
+  margin: 0;
+  flex: 1;
+  min-width: min(100%, 300px);
+  border: 0;
+}
+@media (min-width: 901px) and (max-width: 1200px) {
+  .search {
+    width: 19vw;
+  }
+  nav {
+    gap: 1.6vw;
+    margin-left: 0;
+  }
+  nav a {
+    font-size: 14px;
+  }
+  .bar {
+    gap: 2vw;
+  }
+  #avatar {
+    margin-left: 0;
+  }
+}
+@media (max-width: 680px) {
+  nav a {
+    font-size: clamp(12px, 3.45vw, 14px);
+  }
+  nav {
+    gap: 10px;
+    overflow: auto;
+    scrollbar-width: none;
   }
 }

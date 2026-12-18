@@ -229,6 +229,101 @@ const picks = [
   description,
 }));
 
+// Downloads are explicit, per-title or per-episode file mappings. Never derive
+// file links from a player's iframe or from untrusted catalogue metadata.
+const openFilms = [
+  [
+    'tt1254207',
+    'Big Buck Bunny',
+    2008,
+    'Animation Comedy',
+    '10 min',
+    'A gentle rabbit fights back against three forest bullies.',
+    '8/88/Big_Buck_Bunny_alt.webm',
+    '720p',
+    '88.9 MB',
+    'Blender Foundation · peach.blender.org',
+    '3.0',
+  ],
+  [
+    'tt2285752',
+    'Tears of Steel',
+    2012,
+    'Sci-Fi Action',
+    '12 min',
+    'Two people revisit a moment from their past to try to avert a robot apocalypse.',
+    'c/cb/Tears_of_Steel_1080p.webm',
+    '1920 × 800',
+    '545 MB',
+    'Blender Foundation · mango.blender.org',
+    '3.0',
+  ],
+  [
+    'tt0807840',
+    'Elephants Dream',
+    2006,
+    'Animation Sci-Fi',
+    '11 min',
+    'Two travellers explore the inner workings of a vast machine.',
+    'a/a2/Elephants_Dream_(2006).webm',
+    '1080p',
+    '801 MB',
+    'Blender Foundation / Netherlands Media Art Institute · elephantsdream.org',
+    '2.5',
+  ],
+  [
+    'tt1727587',
+    'Sintel',
+    2010,
+    'Animation Fantasy',
+    '15 min',
+    'A young wanderer crosses a frozen wilderness to find a dragon she once rescued.',
+    'f/f1/Sintel_movie_4K.webm',
+    '4K',
+    '3.26 GB',
+    'Blender Foundation · durian.blender.org',
+    '3.0',
+  ],
+];
+const downloadable = new Map();
+for (const [
+  id,
+  name,
+  year,
+  genres,
+  runtime,
+  description,
+  path,
+  quality,
+  size,
+  credit,
+  license,
+] of openFilms) {
+  const film = {
+    id,
+    name,
+    year,
+    genres: genres.split(' '),
+    type: 'movie',
+    runtime,
+    description,
+  };
+  picks.push(film);
+  downloadable.set(id, {
+    url: 'https://upload.wikimedia.org/wikipedia/commons/' + path,
+    page: 'https://commons.wikimedia.org/wiki/File:' + path.split('/').pop(),
+    quality,
+    size,
+    credit,
+    license,
+  });
+}
+function downloadFor(t, season = 1, episode = 1) {
+  return downloadable.get(
+    t.type === 'series' ? [t.id, season, episode].join(':') : t.id,
+  );
+}
+
 function normalize(value) {
   return value
     .normalize('NFKD')
@@ -337,4 +432,4 @@ function readProgress(event, source) {
   }
 }
 if (typeof module !== 'undefined')
-  module.exports = { picks, ranked, playerURL, readProgress };
+  module.exports = { picks, ranked, playerURL, readProgress, downloadFor };
