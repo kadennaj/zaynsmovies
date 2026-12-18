@@ -435,7 +435,7 @@ function help() {
   openModal(`<div class="details"><h2 id="modal-title">Playback help</h2>
     <h3>Quality and subtitles</h3><p>Open the settings or CC control inside Vidy. Choose the highest available resolution and a subtitle language. Some streams have no quality or subtitle options.</p>
     <h3>Continue watching</h3><p>Progress and My List stay in this browser. Use the season and episode menus to switch episodes. If autoplay is blocked, press play inside the video.</p>
-    <h3>Availability</h3><p>Titles come from Cinemeta and a curated collection. Vidy supplies playback. A listing doesn’t guarantee a working stream. Vidy may show ads or open other pages. If a stream stalls, use Retry playback.</p><h3>Free downloads</h3><p>Find films with downloadable video files under Downloads. Vidy streams have no direct download option.</p></div>`);
+    <h3>Availability</h3><p>Titles come from Cinemeta and a curated collection. Vidy supplies playback. A listing doesn’t guarantee a working stream. Vidy may show ads or open other pages. If playback stalls, open Quality inside the video and choose a different server, such as Chicago.</p><h3>Free downloads</h3><p>Find films with downloadable video files under Downloads. Vidy streams have no direct download option.</p></div>`);
 }
 function fileOptions(t, s = 1, e = 1) {
   const file = downloadFor(t, s, e);
@@ -571,6 +571,20 @@ function startPlayer(t, s, e, seconds = 0) {
     seconds,
     source: modal.querySelector('iframe')?.contentWindow,
   };
+  if (active.source) {
+    const session = active;
+    const tip = document.createElement('p');
+    tip.setAttribute('role', 'status');
+    tip.style.flexBasis = '100%';
+    tip.style.margin = '0';
+    tip.hidden = true;
+    tip.innerHTML = 'Still at 0:00? Open <strong>Quality → Server</strong> in the video and try <strong>Chicago</strong> or another server.';
+    modal.querySelector('.tools').prepend(tip);
+    session.tip = tip;
+    session.tipTimer = setTimeout(() => {
+      if (active === session && modal.open && !session.last) tip.hidden = false;
+    }, 12000);
+  }
   const video = modal.querySelector('video');
   if (video) {
     const session = active;
@@ -646,6 +660,11 @@ function saveProgress(update) {
   const time = Math.floor(update.time);
   if (active.finished || (!update.ended && (!time || time === active.last)))
     return;
+  if (active.tip) {
+    clearTimeout(active.tipTimer);
+    active.tip.remove();
+    active.tip = null;
+  }
   active.finished = update.ended;
   active.last = time;
   active.seconds = time;
