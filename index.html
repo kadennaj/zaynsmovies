@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#09090e" />
+    <meta
+      name="description"
+      content="Discover movies and TV shows, save your favourites and pick up where you left off on Zayn’s Movies."
+    />
+    <title>Zayn’s Movies</title>
+    <link rel="icon" href="logo.svg" />
+    <link rel="stylesheet" href="styles.css" />
+    <script defer src="catalog.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <a class="brand" href="#home" aria-label="Zayn’s Movies home"
+          ><img src="logo.svg" alt="" />Zayn’s <span>Movies</span></a
+        >
+        <nav aria-label="Main">
+          <a href="#home">Home</a><a href="#movies">Movies</a
+          ><a href="#tv">TV Shows</a><a href="#list">My List</a>
+        </nav>
+        <label class="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="10.5" cy="10.5" r="7.25" />
+            <path d="m16 16 5 5" />
+          </svg>
+          <input
+            type="search"
+            id="query"
+            maxlength="80"
+            placeholder="Search movies, shows..."
+            aria-label="Search movies and TV shows"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <kbd>/</kbd>
+        </label>
+        <button
+          id="avatar"
+          aria-label="Open watch history"
+          title="Watch history"
+        >
+          Z
+        </button>
+      </div>
+    </header>
+    <main id="content">
+      <noscript>Enable JavaScript to browse Zayn’s Movies.</noscript>
+    </main>
+    <footer>
+      <span>Zayn’s Movies</span><a href="#history">Watch history</a
+      ><button id="help">Playback help</button>
+    </footer>
+    <dialog id="modal" aria-labelledby="modal-title"></dialog>
+    <div id="notice" role="status"></div>
+  </body>
+</html>
